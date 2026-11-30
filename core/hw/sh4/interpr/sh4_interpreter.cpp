@@ -38,6 +38,45 @@ u16 Sh4Interpreter::ReadNexOp()
 	return IReadMem16(addr);
 }
 
+#ifdef GDB_SERVER
+namespace debugger {
+u32 limitAddress;
+u32 limitValue;
+}
+
+// Debugger builds: stop when execution arrives at address 0 (any mirror) from main RAM, before anything there runs: a call
+// through a null pointer reaches the boot ROM, which resets the machine and takes the registers and the call stack with it.
+static void stopOnJumpToZero(Sh4Context *ctx)
+{
+	static u32 lastPc;
+	const u32 from = lastPc;
+	lastPc = ctx->pc;
+	if ((ctx->pc & 0x1FFFFFFF) == 0 && (from & 0x1C000000) == 0x0C000000)
+	{
+		WARN_LOG(SH4, "jump to address 0 from %08x pr %08x: stopped", from, ctx->pr);
+		ctx->pc += 2;		// debugTrap steps back one instruction
+		debugger::debugTrap(Sh4Ex_Trap);
+		ctx->pc -= 2;		// no debugger attached: run on
+	}
+}
+
+// "monitor limit": stop before the instruction that follows the one after which the watched word is over its limit. Once.
+static void stopOverLimit(Sh4Context *ctx)
+{
+	const u32 address = debugger::limitAddress;
+	if (address == 0)
+		return;
+	const u32 value = ReadMem32_nommu(address);
+	if (value <= debugger::limitValue)
+		return;
+	debugger::limitAddress = 0;
+	WARN_LOG(SH4, "%08x is %x, over %x: stopped at %08x pr %08x", address, value, debugger::limitValue, ctx->pc, ctx->pr);
+	ctx->pc += 2;
+	debugger::debugTrap(Sh4Ex_Trap);
+	ctx->pc -= 2;
+}
+#endif
+
 void Sh4Interpreter::Run()
 {
 	Instance = this;
@@ -49,6 +88,10 @@ void Sh4Interpreter::Run()
 			try {
 				do
 				{
+#ifdef GDB_SERVER
+					stopOnJumpToZero(ctx);
+					stopOverLimit(ctx);
+#endif
 					u32 op = ReadNexOp();
 
 					ExecuteOpcode(op);

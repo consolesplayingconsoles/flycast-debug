@@ -33,6 +33,8 @@ struct Stop { };
 	void debugTrap(u32 event);
 	void subroutineCall();
 	void subroutineReturn();
+	extern u32 limitAddress;	// watched word, 0 for none
+	extern u32 limitValue;
 
 #else
 	static inline void init(int port) {}

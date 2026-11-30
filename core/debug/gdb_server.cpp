@@ -578,6 +578,16 @@ private:
 			DEBUG_LOG(COMMON, "query: custom command %s", customCmd.c_str());
 			if (customCmd == "reset")
 				restart();
+			else if (customCmd == "limit" || customCmd.rfind("limit ", 0) == 0)
+			{
+				// limit <address> <value>, both hex: stop once the word at address is over value. Alone: no limit.
+				unsigned address = 0, value = 0;
+				if (customCmd != "limit" && sscanf(customCmd.c_str(), "limit %x %x", &address, &value) != 2)
+					return { "E01" };
+				limitValue = value;
+				limitAddress = address;
+				return { "OK" };
+			}
 			else if (customCmd == "stack")
 			{
 				u32 len;
